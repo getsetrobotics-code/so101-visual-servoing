@@ -36,6 +36,7 @@ it is working, the robot follows it. No markers, no checkerboard, no simulation 
 - [Repository layout](#repository-layout)
 - [Known limits](#known-limits)
 - [Author](#author)
+- [License](#license)
 
 ## Four modes
 
@@ -364,3 +365,9 @@ Generated files are not committed: `*/state/` (setup results), `*/logs/` (CSV lo
 
 **Arun M.**
 Head of AI Robotics & Developer Relations — GetSetRobotics
+
+## License
+
+MIT - see [LICENSE](LICENSE). `cumotion_mode/so101.xrdf` is derived from the SO-101 model in
+[TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100) and stays under Apache-2.0 -
+see [NOTICE.md](NOTICE.md).
