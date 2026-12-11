@@ -1,0 +1,86 @@
+# Fully autonomous visual servoing - settings that override ../config/config.yaml.
+# Nothing here has to be measured by hand: run.py --setup learns the camera, table and gripper values
+# and writes them to autonomous/state/. Values below are safe defaults you can tune.
+
+robot:
+  port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_<SERIAL>-if00   # follower adapter: see ls /dev/serial/by-id/
+  id: follower2
+  home_q_deg: [0.0, -95.0, 92.0, 78.0, 0.0]    # just above its rest pose [-0.1, -102.8, 97.3, 78.2, 0.2]
+  home_gripper: 1.0
+  search_q_deg: [0.0, -95.0, 92.0, 78.0, 0.0]  # folded: out of the top camera's view of the table
+  search_gripper: 1.0
+  gripper_open: 60.0          # opening for the approach (setup checks the cube fits)
+  gripper_closed: 2.0
+
+camera:                        # top / side camera
+  device: /dev/v4l/by-id/usb-Intel_Intel_F450_<SERIAL>-video-index0   # top camera: see ls /dev/v4l/by-id/
+  width: 1280
+  height: 704
+  fps: 15
+  fourcc: MJPG
+
+wrist_camera:
+  device: /dev/v4l/by-id/usb-Ausha_Webcam_Ausha_Webcam-video-index0
+  width: 640
+  height: 480
+  fps: 30
+  fourcc: MJPG
+  dark_threshold: 70           # V (0-255) below this = black cube (wood/white table is much brighter)
+  min_area_px: 250
+  jaw_dilate_px: 15
+
+calibration:
+  table: autonomous/state/table.yaml   # written by --setup (touch-down of the cube)
+  table_use_plane: true
+  table_z_offset_m: 0.0
+
+objects:
+  object_mesh: ~/Downloads/cube_25mm.stl
+  object_text_queries: ["a small black cube", "a black block"]
+  tray_text_queries: ["an orange tray", "an orange box"]
+  tray_height_m: 0.035         # tray rim above the table (only sets the release height)
+  grasp_height_frac: 0.6
+
+perception:
+  device: cuda
+  owlv2_model: google/owlv2-base-patch16-ensemble
+  object_score_min: 0.25
+  tray_score_min: 0.15
+  drop_height_m: 0.025         # cube bottom this far above the tray rim at release
+
+auto:
+  # --- setup: the robot places the cube itself at these spots (base frame, m) and learns the camera
+  setup_spots: [[0.15, -0.09], [0.15, 0.0], [0.15, 0.09], [0.20, -0.08], [0.20, 0.0], [0.20, 0.08],
+                [0.24, -0.05], [0.24, 0.05], [0.13, 0.05], [0.18, 0.12]]
+  table_probe_spots: [[0.20, 0.0], [0.15, 0.09], [0.15, -0.09], [0.25, -0.05], [0.25, 0.05], [0.13, 0.0]]
+  min_spots: 5
+  touch_speed_m_s: 0.008
+  touch_lag_m: 0.0025          # contact = the TCP lags this much more than in free motion (for ~0.2 s)
+  touch_max_depth_m: 0.12      # give up if no contact this far below the start height
+  probe_m: 0.015               # wrist-camera Jacobian probe step
+  # --- servo
+  hover_above_m: 0.05          # TCP over the cube top while the wrist camera aligns
+  align_gain: 0.6
+  align_tol_px: 8
+  align_yaw_tol_deg: 4
+  align_settle_s: 0.4
+  descend_v_max: 0.02
+  transit_above_m: 0.04        # cube bottom above the tray rim during transport (lowered if unreachable)
+  moved_m: 0.035               # top camera sees the cube this far from where we are going = it moved
+  lost_wrist_s: 1.0
+  lost_all_s: 6.0
+  max_misses: 4
+  top_stable_n: 4
+  near_gripper_m: 0.06         # top-camera detections this close to the TCP are ignored (arm occludes)
+
+control:
+  v_max: 0.05
+  max_tilt_deg: {PRE_GRASP: 3, DESCEND: 3, LIFT: 35, PRE_PLACE: 45, DESCEND_PLACE: 45, RETREAT: 60, ALIGN: 3}
+
+safety:
+  x_range: [0.10, 0.30]
+  y_range: [-0.20, 0.20]
+  z_max: 0.25
+
+logging:
+  dir: autonomous/logs

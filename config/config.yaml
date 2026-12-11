@@ -1,0 +1,163 @@
+# so101_pbvs - main configuration.
+# Units: metres and degrees unless the key says otherwise.
+# Lines marked  MEASURE  are values you have to measure / check by hand (see README "Values to measure").
+# Calibration outputs live in their own files (intrinsics.yaml, extrinsics.yaml, table.yaml) and are
+# written by the calibration scripts - do not hand-edit those.
+
+robot:
+  port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_<SERIAL>-if00   # follower adapter: see ls /dev/serial/by-id/
+  id: my_follower                    # LeRobot calibration id (~/.cache/huggingface/lerobot/calibration/robots/so_follower/)
+  urdf: ~/Downloads/so101_vs/assets/so101_new_calib.urdf
+  tool_frame: gripper_frame_link
+  # TCP = the point that should end up at the cube centre when grasping, in the tool frame
+  # (gripper_frame_link). Tool +z points out of the gripper (down when grasping top-down).
+  tcp_offset_m: [0.0, 0.0, 0.0]      # MEASURE (check with the hover test; README step 6)
+  # Point that is clicked / carries the colour sticker during extrinsic calibration, in the tool frame.
+  marker_offset_m: [0.0, 0.0, 0.0]   # MEASURE if you put the sticker anywhere but the TCP
+  # The jaws close along tool x (URDF: the moving jaw opens toward -x), so this stays 0.
+  jaw_yaw_offset_deg: 0.0
+  # TCP = fixed jaw's inner face (where the jaws meet when closed), so the TCP is put half the object width
+  # to the side of the object centre. Set false if you redefine tcp_offset_m as the jaw centre.
+  fixed_jaw_at_tcp: true
+  gripper_max_width_m: 0.06          # MEASURE  jaw gap at gripper_open (ruler between the jaw faces)
+  gripper_clearance_m: 0.01          # need object width + this <= gripper_max_width_m
+  gripper_open: 60.0                 # MEASURE  LeRobot gripper units 0..100 (tools/read_joints.py)
+  gripper_closed: 2.0                # value commanded to squeeze (the current limit stops it on contact)
+  gripper_empty_below: 8.0           # MEASURE  reading below this after closing = jaws closed on nothing
+  # Home / rest pose in LeRobot degrees [pan, lift, elbow, wrist_flex, wrist_roll] + gripper.
+  # Your arm rests folded at about [-3.4, -104.5, 97.6, 82.8, -1.0] (read 2 Dec); lift -104.5 is outside the
+  # URDF limit (+-100), so home is a hair above rest.
+  home_q_deg: [-3.0, -95.0, 92.0, 82.0, -1.0]  # MEASURE with tools/read_joints.py
+  home_gripper: 1.0
+  # Pose the arm waits in while searching - out of the camera's view of the table.
+  search_q_deg: [-3.0, -95.0, 92.0, 82.0, -1.0] # MEASURE: arm must not hide the cube or tray (check in --dry-run)
+  search_gripper: 1.0
+
+camera:
+  device: /dev/v4l/by-id/usb-Intel_Intel_F450_<SERIAL>-video-index0   # top camera: see ls /dev/v4l/by-id/
+  width: 1280
+  height: 704
+  fps: 15
+  fourcc: MJPG
+  # Only with --use-depth: a RealSense the SDK can see (the F450 has no depth).
+  realsense_serial: ""
+  depth_min_m: 0.15
+  depth_max_m: 1.5
+
+calibration:
+  intrinsics: config/intrinsics.yaml
+  extrinsics: config/extrinsics.yaml
+  table: config/table.yaml
+  table_use_plane: true              # table height = fitted plane at (x, y), not one mean value
+  table_z_offset_m: 0.0              # shifts the whole table up (+) / down (-) if every height is off
+  board_cols: 9                      # MEASURE  inner corners along the long side (not squares!)
+  board_rows: 6                      # MEASURE  inner corners along the short side
+  board_square_mm: 25.0              # MEASURE  with a ruler on the PRINTED board
+  min_views: 12
+  extrinsic_min_points: 8
+  extrinsic_min_height_spread_m: 0.04
+  extrinsic_warn_px: 3.0
+
+objects:
+  # The object to pick is defined by its CAD file. Height, footprint, the side the jaws close across,
+  # yaw symmetry and grasp height are all computed from it - swap the STL (and the text query below)
+  # to pick something else. The STL's +z must be "up" as the object rests on the table.
+  object_mesh: ~/Downloads/cube_25mm.stl
+  object_mesh_units: auto            # auto (largest extent > 1 -> mm) | mm | m
+  object_symmetry_deg: auto          # auto: 90 for a square footprint, else 180; or a number
+  grasp_height_frac: 0.7             # jaw tips this fraction of the object height below its top ...
+  max_grasp_depth_m: 0.03            # ... but never deeper than this (jaw length)
+  object_image: assets/object.jpg    # optional OWLv2 image query (tools/capture_reference.py)
+  object_text_queries: ["a small orange cube", "an orange block"]   # CHANGE for a new object
+  tray_height_m: 0.035               # MEASURE  height of the tray rim above the table
+  tray_text_queries: ["a black box", "a black tray", "a black container"]
+
+perception:
+  detector: auto                     # auto (OWLv2, colour fallback) | owlv2 | color
+  device: cuda
+  owlv2_model: google/owlv2-base-patch16-ensemble
+  use_sam2: true                     # SAM2 mask from the detector box (else GrabCut)
+  sam2_model: facebook/sam2.1-hiera-small
+  image_guided: false                # OWLv2 image query with assets/cube.jpg. Off: with a ~50 px cube it fired on
+                                     # the floor/wall at 0.5-0.6 (test 2 Dec); the text query found the cube at 0.46
+  object_score_min: 0.15
+  tray_score_min: 0.10
+  # Colour fallback (OpenCV HSV, H 0..179) when OWLv2 finds nothing. Defaults fit the orange cube (2 Dec);
+  # set them for a new object with tools/hsv_picker.py.
+  object_hsv_lo: [5, 120, 120]
+  object_hsv_hi: [22, 255, 255]
+  min_mask_px: 60
+  silhouette_fit: true               # refine x, y, yaw by fitting the CAD silhouette to the mask
+  icp: true                          # only used with --use-depth (needs open3d)
+  redetect_s: 3.0                    # re-run the detector this often as a cross-check
+  lost_frames: 10
+  kalman_q: 0.0004                   # process noise (m^2 per step)
+  kalman_r: 0.000004                 # measurement noise (m^2)
+  yaw_alpha: 0.3                     # EMA factor for yaw
+  occlusion_radius_px: 90            # freeze object pose when the gripper is this close in the image ...
+  occlusion_height_m: 0.07           # ... and lower than this above the object top
+  tray_refresh_s: 2.0
+  drop_height_m: 0.02                # object bottom this high above the tray rim at release
+
+gripper_marker:
+  # Optional coloured sticker on the gripper (at robot.marker_offset_m). Used for auto-clicking during
+  # extrinsic calibration and for the image-space correction near the grasp. Off = click by hand,
+  # and no image-space correction.
+  enabled: false
+  hsv_lo: [40, 80, 80]               # MEASURE with tools/hsv_picker.py (default: green sticker)
+  hsv_hi: [85, 255, 255]
+  search_radius_px: 80
+
+control:
+  rate_hz: 30
+  lambda: 2.0                        # PBVS gain (1/s)
+  lambda_yaw: 2.0
+  v_max: 0.06                        # m/s  Cartesian speed limit (start slow)
+  a_max: 0.15                        # m/s^2
+  w_max_dps: 45.0                    # deg/s yaw speed limit
+  descend_v_max: 0.025               # m/s during the two descents
+  windup_m: 0.03                     # max distance between commanded and measured TCP
+  pregrasp_height_m: 0.04            # above the object top (top-down is only reachable up to TCP z ~0.08)
+  lift_height_m: 0.06                # object bottom this high above the table after grasping (may tilt)
+  place_clear_m: 0.04                # object bottom this high above the tray rim before descending
+  retreat_height_m: 0.05
+  # Allowed gripper tilt from vertical per state. The grasp is strictly top-down; transit may tilt,
+  # because the SO-101 cannot point straight down above TCP z ~0.08 m (wrist_flex limit).
+  max_tilt_deg: {PRE_GRASP: 3, DESCEND: 3, LIFT: 35, PRE_PLACE: 45, DESCEND_PLACE: 45, RETREAT: 60}
+  pos_tol_m: 0.005
+  grasp_z_offset_m: 0.0              # fine-tune the grasp height: - = lower, + = higher (try steps of 0.003)
+  yaw_tol_deg: 3.0
+  settle_s: 0.3
+  gripper_close_s: 0.8
+  gripper_open_s: 0.6
+  max_retries: 3
+  ik_pos_tol_m: 0.008                # IK residual above this = unreachable, hold
+  timeouts_s: {SEARCH: 30, PRE_GRASP: 15, DESCEND: 10, GRASP: 4, LIFT: 8, PRE_PLACE: 15, DESCEND_PLACE: 10, RELEASE: 3, RETREAT: 8}
+  hybrid:
+    enabled: true                    # needs gripper_marker.enabled
+    weight: 0.6
+    max_correction_m: 0.015
+    active_below_m: 0.08             # TCP height above the cube top where it kicks in
+
+safety:
+  # Workspace box for the TCP in the robot base frame (base_link of the URDF).
+  x_range: [0.10, 0.30]              # MEASURE / CHECK against your table
+  y_range: [-0.25, 0.25]
+  z_max: 0.30
+  min_above_table_m: 0.003           # TCP floor = table plane at (x, y) + this
+  joint_margin_deg: 4.0              # stay this far inside the calibrated joint ranges
+  max_joint_speed_dps: 60.0
+  max_joint_accel_dps2: 240.0
+  home_speed_dps: 20.0
+  torque_limit: 700                  # Torque_Limit register 0..1000 for joints 1-5 (RAM, reset on power-cycle)
+  gripper_torque_limit: 400
+  gripper_current_limit_ma: 300      # MEASURE  stop squeezing above this (tools/read_joints.py while closing)
+  load_limit_pct: 70                 # sustained |Present_Load| above this on any joint = e-stop (collision)
+  load_limit_s: 0.4
+  temp_limit_c: 60
+  min_voltage_v: 10.5
+
+logging:
+  dir: logs
+  record_fps: 15
+  task: "Pick the cube and place it in the tray"

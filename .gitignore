@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+logs/
+*/logs/
+*/state/
+*.ply
+config/so101_kin.urdf
+# camera/table results of the classic mode belong to one physical setup
+config/extrinsics.yaml
+config/table.yaml
+
+config/so101_cumotion.urdf

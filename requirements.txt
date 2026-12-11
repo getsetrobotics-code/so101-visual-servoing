@@ -1,0 +1,10 @@
+# on top of LeRobot 0.5.1 (lerobot[feetech,kinematics]) in its conda env
+numpy>=2.0
+opencv-python>=4.10
+scipy>=1.13
+pyyaml>=6.0
+torch>=2.5
+transformers>=5.3        # OWLv2, SAM2, Depth Anything V2
+placo>=0.9               # used by lerobot.model.kinematics
+
+# cuMotion is not on PyPI: install it with tools/install_cumotion.sh

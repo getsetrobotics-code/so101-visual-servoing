@@ -1,0 +1,66 @@
+# cuMotion mode - settings on top of ../config/config.yaml, ../autonomous/config.yaml and
+# ../pointcloud/config.yaml.  The overhead camera and wrist camera entries, the object, the
+# gripper and the safety limits are inherited from those files.
+#
+# First install cuMotion once (tools/install_cumotion.sh), then check the robot model without
+# hardware:  python cumotion_mode/run.py --check
+
+cumotion:
+  # URDF with the true SO-101 kinematics (the same file pbvs/kinematics.py uses).
+  urdf: ~/Downloads/so101_vs/assets/so101_new_calib.urdf
+  # Generated once from the collision meshes by cumotion_mode/tools/make_xrdf.py.
+  xrdf: cumotion_mode/so101.xrdf
+  # Calibrated joint ranges are read from this LeRobot calibration id (null = URDF limits).
+  calibration_id: follower2
+  joint_margin_deg: 4.0
+
+  # Limits written into the generated URDF/used to pace cuMotion's trajectories.  They sit
+  # inside pbvs/safety.py's limits (60 deg/s, 240 deg/s^2) so the servo loop can follow them.
+  joint_velocity_dps: 45.0
+  joint_accel_dps2: 180.0
+  joint_jerk_dps3: 1800.0
+
+  trajectory_time_scale: 1.15      # >1 = play the plan slower than optimal time
+  max_start_error_deg: 6.0         # do not start a plan if the arm moved this much meanwhile
+  max_tracking_error_deg: 12.0     # abort the plan if the servo lags this far behind
+
+  # Collision world.  The table is a cuboid under the calibrated table plane.
+  table_thickness_m: 0.04
+  object_pad_m: 0.002
+  cube_size_m: 0.025               # fallback if the object model is unavailable
+  cube_height_m: 0.025
+  tray_size_m: [0.16, 0.16]        # fallback; the overhead cloud supplies the real footprint
+
+  # Overhead camera stability when choosing the next cube (the point-cloud detector runs at 5-10 Hz).
+  overhead:
+    stable_n: 4                    # detections ...
+    stable_tol_m: 0.012            # ... spread less than this
+    lost_s: 6.0
+
+  # Last-centimetre accuracy of the PBVS-servoed grasp and place.  The inherited defaults stop
+  # the wrist servo at 8 px / 4 mm and the place at 8 mm, which is visibly off on a 25 mm cube,
+  # and they use a single overhead frame for the tray (the cloud jitters a few mm frame to frame).
+  fine:
+    align_tol_px: 5.0              # wrist-camera residual before the descent (8 in autonomous)
+    align_yaw_tol_deg: 2.0         # 4 deg in autonomous
+    align_settle_s: 0.5
+    descend_tol_m: 0.0015          # blind descent gate before closing the jaws (4 mm before)
+    descend_settle_s: 0.5          # let the arm stop before the gripper closes
+    place_tol_m: 0.002             # pre-place / place gate (8 mm before)
+    place_settle_s: 0.5
+    tray_samples: 5                # overhead tray detections median-filtered per cycle
+    tray_wait_s: 1.5
+    tray_max_shift_m: 0.03         # a refresh further than this from the locked tray is ignored
+
+  # Optional residual trims after the gates above (metres, tool frame).  x runs along the jaws'
+  # closing axis, y across it.  Each cycle prints where the cube landed relative to the tray
+  # centre; put the opposite of that error into place_offset_m (and into grasp_offset_m if the
+  # gripper is consistently off the same way at the pick).
+  calibration:
+    grasp_offset_m: [0.0, 0.0]
+    place_offset_m: [0.0, 0.0]
+
+  # Where cuMotion takes over between the wrist-servoed grasp and the wrist-servoed place.
+  tasks:
+    transit_tcp_above_table_m: 0.09   # top-down TCP height for the tray transfer (reachable)
+    place_approach_tol_m: 0.008

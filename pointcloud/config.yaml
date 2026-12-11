@@ -1,0 +1,24 @@
+# Point-cloud mode: settings on top of ../config/config.yaml and ../autonomous/config.yaml.
+# Uses the autonomous --setup results (autonomous/state/); no extra setup.
+
+pointcloud:
+  intrinsics: config/intrinsics.yaml   # F450 lens calibration from 2 Dec (same camera, same 1280x704 mode)
+  depth_model: depth-anything/Depth-Anything-V2-Small-hf
+  stride: 2                    # cloud from every 2nd pixel (640x352 points before filtering)
+  region_scale: 1.8            # table area = the setup spots' hull grown by this
+  arm_radius_m: 0.045          # cloud points this close to an arm link belong to the arm
+  jaw_radius_m: 0.035
+  min_height_m: 0.006          # object points: this far above the table ...
+  max_height_m: 0.12           # ... up to this
+  min_comp_px: 25
+  tray_min_size_m: 0.06
+  # the orange tray: hue like the wooden table but much more saturated (tray S~200, table S~80; 7 Dec)
+  tray_hsv_lo: [5, 140, 110]
+  tray_hsv_hi: [24, 255, 255]
+  owl_every_s: 1.5             # OWLv2 labels (cube / tray) this often; geometry every frame
+
+auto:
+  cloud_height_trust_m: 0.008  # if the measured height differs from the CAD by more, grasp by the measured one
+
+logging:
+  dir: pointcloud/logs
